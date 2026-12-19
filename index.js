@@ -7,22 +7,25 @@ export default async ({ req, res, log, error }) => {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
   };
 
+  const send = (data, status = 200) =>
+    res.json(data, status, headers);
+
   if (req.method === "OPTIONS") {
     return res.text("", 204, headers);
   }
 
   if (req.method === "GET") {
-    return res.json({
+    return send({
       success: true,
       message: "OASIS MOBILE API is online"
-    }, 200, headers);
+    });
   }
 
   if (req.method !== "POST") {
-    return res.json({
+    return send({
       success: false,
       message: "Method not allowed"
-    }, 405, headers);
+    }, 405);
   }
 
   try {
@@ -30,10 +33,10 @@ export default async ({ req, res, log, error }) => {
     const key = String(body.key || "").trim();
 
     if (!key) {
-      return res.json({
+      return send({
         success: false,
         message: "Введите KEY"
-      }, 400, headers);
+      }, 400);
     }
 
     const endpoint = process.env.APPWRITE_ENDPOINT;
@@ -44,21 +47,27 @@ export default async ({ req, res, log, error }) => {
 
     if (!endpoint || !projectId || !databaseId ||
         !tableId || !apiKey) {
-      throw new Error("Missing server variables");
+      error("Missing server variables");
+      return send({
+        success: false,
+        message: "Ошибка настроек сервера"
+      }, 500);
     }
 
     const query = JSON.stringify({
       method: "equal",
-      attribute: "key",
+      column: "key",
       values: [key]
     });
 
     const url = new URL(
-      `${endpoint}/tablesdb/${databaseId}/tables/${tableId}/rows`
+      `${endpoint.replace(/\/$/, "")}/tablesdb/${databaseId}/tables/${tableId}/rows`
     );
 
     url.searchParams.append("queries[]", query);
     url.searchParams.set("limit", "1");
+
+    log("OASIS: checking KEY");
 
     const response = await fetch(url, {
       method: "GET",
@@ -68,56 +77,69 @@ export default async ({ req, res, log, error }) => {
       }
     });
 
+    const responseText = await response.text();
+
     if (!response.ok) {
-      const details = await response.text();
+      error("DATABASE ERROR " + response.status + ": " + responseText);
 
-      log("DATABASE ERROR: " + details);
-
-      return res.json({
+      return send({
         success: false,
         message: "Ошибка базы данных"
-      }, 500, headers);
+      }, 500);
     }
 
-    const data = await response.json();
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      error("Invalid database JSON response");
+      return send({
+        success: false,
+        message: "Неверный ответ базы данных"
+      }, 500);
+    }
+
     const row = data.rows?.[0];
 
     if (!row) {
-      return res.json({
+      return send({
         success: false,
         message: "KEY не найден"
-      }, 200, headers);
+      });
     }
 
-    if (row.status !== "active") {
-      return res.json({
+    if (String(row.status).toLowerCase() !== "active") {
+      return send({
         success: false,
         message: "KEY заблокирован"
-      }, 200, headers);
+      });
     }
 
     if (row.expiresAt) {
       const expiry = Date.parse(row.expiresAt);
 
       if (!Number.isFinite(expiry) || expiry < Date.now()) {
-        return res.json({
+        return send({
           success: false,
           message: "Срок действия KEY истёк"
-        }, 200, headers);
+        });
       }
     }
 
-    return res.json({
+    log("OASIS: KEY accepted");
+
+    return send({
       success: true,
       message: "Доступ разрешён"
-    }, 200, headers);
+    });
 
   } catch (e) {
     error("SERVER ERROR: " + String(e));
 
-    return res.json({
+    return send({
       success: false,
       message: "Ошибка сервера"
-    }, 500, headers);
+    }, 500);
   }
 };
