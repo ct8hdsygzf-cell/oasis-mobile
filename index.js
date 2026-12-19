@@ -69,8 +69,12 @@ export default async ({ req, res, log, error }) => {
 
     if (!response.ok) {
       const details = await response.text();
-      error("Database error: " + details);
-      throw new Error("Database request failed");
+      log("APPWRITE DATABASE ERROR: " + details);
+
+      return res.json({
+        success: false,
+        message: "Ошибка базы данных"
+      }, response.status, headers);
     }
 
     const data = await response.json();
@@ -107,7 +111,7 @@ export default async ({ req, res, log, error }) => {
     }, 200, headers);
 
   } catch (e) {
-    error(String(e));
+    error("SERVER ERROR: " + String(e));
 
     return res.json({
       success: false,
