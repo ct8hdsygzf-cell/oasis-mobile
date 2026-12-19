@@ -48,7 +48,7 @@ export default async ({ req, res, log, error }) => {
 
     const query = JSON.stringify({
       method: "equal",
-      attribute: "key",
+      column: "key",
       values: [key]
     });
 
