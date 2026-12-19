@@ -1,19 +1,27 @@
 
 export default async ({ req, res, log, error }) => {
   const headers = {
+    "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS"
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
   };
 
   if (req.method === "OPTIONS") {
-    return res.empty();
+    return res.text("", 204, headers);
+  }
+
+  if (req.method === "GET") {
+    return res.json({
+      success: true,
+      message: "OASIS MOBILE API is online"
+    }, 200, headers);
   }
 
   if (req.method !== "POST") {
     return res.json({
       success: false,
-      message: "Используй POST"
+      message: "Method not allowed"
     }, 405, headers);
   }
 
@@ -23,7 +31,7 @@ export default async ({ req, res, log, error }) => {
     if (!key || key.length > 200) {
       return res.json({
         success: false,
-        message: "Введи KEY"
+        message: "Введите KEY"
       }, 400, headers);
     }
 
@@ -35,12 +43,12 @@ export default async ({ req, res, log, error }) => {
 
     if (!endpoint || !projectId || !databaseId ||
         !tableId || !apiKey) {
-      throw new Error("Missing environment variables");
+      throw new Error("Missing server variables");
     }
 
     const query = JSON.stringify({
       method: "equal",
-      column: "key",
+      attribute: "key",
       values: [key]
     });
 
@@ -60,8 +68,9 @@ export default async ({ req, res, log, error }) => {
     });
 
     if (!response.ok) {
-      error(await response.text());
-      throw new Error("Database error");
+      const details = await response.text();
+      error("Database error: " + details);
+      throw new Error("Database request failed");
     }
 
     const data = await response.json();
@@ -87,7 +96,7 @@ export default async ({ req, res, log, error }) => {
       if (!Number.isFinite(expiry) || expiry < Date.now()) {
         return res.json({
           success: false,
-          message: "KEY истёк"
+          message: "Срок действия KEY истёк"
         }, 200, headers);
       }
     }
