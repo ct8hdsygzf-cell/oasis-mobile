@@ -1,36 +1,127 @@
-async function checkKey() {
-  const input = document.getElementById("key");
-  const result = document.getElementById("result");
 
-  const key = input.value.trim();
+export default async ({ req, res, log, error }) => {
+  const headers = {
+    "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+  };
 
-  if (!key) {
-    result.textContent = "Введи KEY!";
-    return;
+  // CORS
+  if (req.method === "OPTIONS") {
+    return res.text("", 204, headers);
   }
 
-  result.textContent = "Проверяем KEY...";
+  // Проверка сервера
+  if (req.method === "GET") {
+    return res.json({
+      success: true,
+      message: "OASIS MOBILE API is online"
+    }, 200, headers);
+  }
+
+  if (req.method !== "POST") {
+    return res.json({
+      success: false,
+      message: "Method not allowed"
+    }, 405, headers);
+  }
 
   try {
-    const response = await fetch(
-      "https://starter-function-vqea.fra.appwrite.run",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          key: key
-        })
-      }
+    // Получаем ключ
+    const body = req.bodyJson || {};
+    const key = String(body.key || "").trim();
+
+    if (!key) {
+      return res.json({
+        success: false,
+        message: "Введите KEY"
+      }, 400, headers);
+    }
+
+    // Настройки Appwrite
+    const endpoint = process.env.APPWRITE_ENDPOINT;
+    const projectId = process.env.APPWRITE_PROJECT_ID;
+    const databaseId = process.env.APPWRITE_DATABASE_ID;
+    const tableId = process.env.APPWRITE_TABLE_ID;
+    const apiKey = process.env.APPWRITE_API_KEY;
+
+    if (!endpoint || !projectId || !databaseId ||
+        !tableId || !apiKey) {
+      throw new Error("Missing server variables");
+    }
+
+    // Поиск ключа в таблице
+    const query = JSON.stringify({
+      method: "equal",
+      column: "key",
+      values: [key]
+    });
+
+    const url = new URL(
+      `${endpoint}/tablesdb/${databaseId}/tables/${tableId}/rows`
     );
 
+    url.searchParams.append("queries[]", query);
+    url.searchParams.set("limit", "1");
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "X-Appwrite-Project": projectId,
+        "X-Appwrite-Key": apiKey
+      }
+    });
+
+    if (!response.ok) {
+      const details = await response.text();
+      error("DATABASE ERROR: " + details);
+
+      return res.json({
+        success: false,
+        message: "Ошибка базы данных"
+      }, 500, headers);
+    }
+
     const data = await response.json();
+    const row = data.rows?.[0];
 
-    result.textContent = data.message || "Неизвестный ответ сервера";
+    if (!row) {
+      return res.json({
+        success: false,
+        message: "KEY не найден"
+      }, 200, headers);
+    }
 
-  } catch (error) {
-    console.error(error);
-    result.textContent = "Ошибка соединения с сервером";
+    if (row.status !== "active") {
+      return res.json({
+        success: false,
+        message: "KEY заблокирован"
+      }, 200, headers);
+    }
+
+    if (row.expiresAt) {
+      const expiry = Date.parse(row.expiresAt);
+
+      if (!Number.isFinite(expiry) || expiry < Date.now()) {
+        return res.json({
+          success: false,
+          message: "Срок действия KEY истёк"
+        }, 200, headers);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: "Доступ разрешён"
+    }, 200, headers);
+
+  } catch (e) {
+    error("SERVER ERROR: " + String(e));
+
+    return res.json({
+      success: false,
+      message: "Ошибка сервера"
+    }, 500, headers);
   }
-}
+};
