@@ -3,16 +3,18 @@ export default async ({ req, res, log, error }) => {
   const headers = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Content-Type": "application/json"
+    "Access-Control-Allow-Methods": "POST, OPTIONS"
   };
 
   if (req.method === "OPTIONS") {
-    return res.text("", 204, headers);
+    return res.empty();
   }
 
   if (req.method !== "POST") {
-    return res.json({ success: false, message: "Method not allowed" }, 405, headers);
+    return res.json({
+      success: false,
+      message: "Используй POST"
+    }, 405, headers);
   }
 
   try {
@@ -21,7 +23,7 @@ export default async ({ req, res, log, error }) => {
     if (!key || key.length > 200) {
       return res.json({
         success: false,
-        message: "Введи правильный KEY"
+        message: "Введи KEY"
       }, 400, headers);
     }
 
@@ -31,8 +33,9 @@ export default async ({ req, res, log, error }) => {
     const tableId = process.env.APPWRITE_TABLE_ID;
     const apiKey = process.env.APPWRITE_API_KEY;
 
-    if (!endpoint || !projectId || !databaseId || !tableId || !apiKey) {
-      throw new Error("Server variables are missing");
+    if (!endpoint || !projectId || !databaseId ||
+        !tableId || !apiKey) {
+      throw new Error("Missing environment variables");
     }
 
     const query = JSON.stringify({
@@ -41,9 +44,15 @@ export default async ({ req, res, log, error }) => {
       values: [key]
     });
 
-    const url = `${endpoint.replace(/\/$/, "")}/tablesdb/${databaseId}/tables/${tableId}/rows?queries[]=${encodeURIComponent(query)}&limit=1`;
+    const url = new URL(
+      `${endpoint}/tablesdb/${databaseId}/tables/${tableId}/rows`
+    );
+
+    url.searchParams.append("queries[]", query);
+    url.searchParams.set("limit", "1");
 
     const response = await fetch(url, {
+      method: "GET",
       headers: {
         "X-Appwrite-Project": projectId,
         "X-Appwrite-Key": apiKey
@@ -51,7 +60,8 @@ export default async ({ req, res, log, error }) => {
     });
 
     if (!response.ok) {
-      throw new Error("Database request failed");
+      error(await response.text());
+      throw new Error("Database error");
     }
 
     const data = await response.json();
@@ -72,18 +82,12 @@ export default async ({ req, res, log, error }) => {
     }
 
     if (row.expiresAt) {
-      let expiry = Number(row.expiresAt);
-
-      if (!Number.isFinite(expiry)) {
-        expiry = Date.parse(row.expiresAt);
-      } else if (expiry > 0 && expiry < 1000000000000) {
-        expiry *= 1000;
-      }
+      const expiry = Date.parse(row.expiresAt);
 
       if (!Number.isFinite(expiry) || expiry < Date.now()) {
         return res.json({
           success: false,
-          message: "Срок действия KEY истёк"
+          message: "KEY истёк"
         }, 200, headers);
       }
     }
