@@ -1,5 +1,13 @@
 {
-  "name": "oasis-key-api",
+  "name": "oasis-mobile-key-verifier",
   "version": "1.0.0",
-  "type": "module"
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "node-appwrite": "33.1.0"
+  }
 }
