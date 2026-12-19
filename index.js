@@ -7,10 +7,12 @@ export default async ({ req, res, log, error }) => {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
   };
 
+  // Проверка CORS
   if (req.method === "OPTIONS") {
     return res.text("", 204, headers);
   }
 
+  // Проверка работы сервера
   if (req.method === "GET") {
     return res.json({
       success: true,
@@ -26,7 +28,16 @@ export default async ({ req, res, log, error }) => {
   }
 
   try {
-    const key = String(req.bodyJson?.key || "").trim();
+    // Получаем KEY из запроса
+    let body = req.bodyJson;
+
+    if (!body && req.body) {
+      body = typeof req.body === "string"
+        ? JSON.parse(req.body)
+        : req.body;
+    }
+
+    const key = String(body?.key || "").trim();
 
     if (!key || key.length > 200) {
       return res.json({
@@ -35,6 +46,7 @@ export default async ({ req, res, log, error }) => {
       }, 400, headers);
     }
 
+    // Переменные Appwrite
     const endpoint = process.env.APPWRITE_ENDPOINT;
     const projectId = process.env.APPWRITE_PROJECT_ID;
     const databaseId = process.env.APPWRITE_DATABASE_ID;
@@ -46,6 +58,7 @@ export default async ({ req, res, log, error }) => {
       throw new Error("Missing server variables");
     }
 
+    // Ищем KEY в таблице
     const query = JSON.stringify({
       method: "equal",
       column: "key",
